@@ -412,7 +412,7 @@ def main():
     parser.add_argument('--days', '-days', '-d', type=int, help='Custom number of days, including today')
     parser.add_argument('--since', type=dt.date.fromisoformat, help='Start date: YYYY-MM-DD')
     parser.add_argument('--until', type=dt.date.fromisoformat, help='End date: YYYY-MM-DD')
-    parser.add_argument('--source', default='codex', choices=['codex', 'claude', 'all'], help='Default: codex')
+    parser.add_argument('--source', default='codex', choices=['codex', 'claude', 'antigravity', 'all'], help='Default: codex')
     parser.add_argument('--daily', action='store_true', help='Include a compact summary for each day')
     parser.add_argument('--models', action='store_true', help='Include token totals per model')
     parser.add_argument('--details', '-v', action='store_true', help='Show daily and model details, including input, output, reasoning and cache')

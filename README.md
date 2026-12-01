@@ -100,6 +100,7 @@ usage month --models          # Compact per-model token totals
 usage week --daily            # Compact daily totals
 usage --since 2026-10-01 --until 2026-10-31
 usage --source claude
+usage week --source antigravity -v  # Antigravity only, with daily and model details
 usage --source all
 usage --fresh                 # Force pricing refresh (--online is an alias)
 usage --offline               # Do not attempt a pricing refresh
@@ -108,6 +109,8 @@ usage --help
 ```
 
 `--details` and `-v` are equivalent. Reasoning is a subset of output tokens, not an extra amount to add to the total. A model's cost is shown as `N/A` when pricing is missing or the two ccusage report snapshots do not match. Rerun if active usage changed between reads.
+
+Antigravity reports use ccusage's local conversation database reader. `--source all` also includes Antigravity when ccusage finds its logs. If your data is in a custom location, set `ANTIGRAVITY_DATA_DIR` to the data root or its `conversations` directory. See the [ccusage Antigravity guide](https://ccusage.com/guide/antigravity/) for default locations and troubleshooting.
 
 ## Pricing and networking
 
