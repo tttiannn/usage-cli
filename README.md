@@ -10,7 +10,7 @@ A small English-language terminal wrapper around [ccusage](https://github.com/cc
 - Git to clone this repository, or download and extract the repository ZIP.
 - `curl` on PATH for optional pricing downloads. Modern Windows and macOS include it; on Debian/Ubuntu use `sudo apt install curl`.
 
-The wrapper uses Python's standard library only. It was developed against ccusage 20.0.45; newer ccusage releases may change report schemas.
+The wrapper uses Python's standard library only. Use ccusage 20.1.2 or newer for improved Antigravity model recognition.
 
 ## Install on Windows
 
@@ -111,6 +111,8 @@ usage --help
 `--details` and `-v` are equivalent. Reasoning is a subset of output tokens, not an extra amount to add to the total. A model's cost is shown as `N/A` when pricing is missing or the two ccusage report snapshots do not match. Rerun if active usage changed between reads.
 
 Antigravity reports use ccusage's local conversation database reader. `--source all` also includes Antigravity when ccusage finds its logs. If your data is in a custom location, set `ANTIGRAVITY_DATA_DIR` to the data root or its `conversations` directory. See the [ccusage Antigravity guide](https://ccusage.com/guide/antigravity/) for default locations and troubleshooting.
+
+If an Antigravity report shows `model_placeholder_m…`, update ccusage with `npm install -g ccusage@latest` (`npm.cmd install -g ccusage@latest` in PowerShell). Version 20.1.2 was verified to identify Gemini 4 Neon and estimate its cost. ccusage uses local model metadata and its known aliases. An ID with no identifiable model can still appear as a placeholder, and an identified model can still lack a rate. `usage --fresh` refreshes prices only.
 
 ## Pricing and networking
 
