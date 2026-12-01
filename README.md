@@ -166,4 +166,4 @@ Remove the wrapper directory from your user PATH if desired. These steps leave c
 
 ## Validation
 
-The CI matrix covers Windows, macOS and Linux with Python 3.9 and 3.13. Tests cover price-cache expiration, failure cooldown, file locking, config cleanup, bounded output, process-tree cleanup, and installation in paths containing spaces. The CI configuration is not proof of a passing run: check the repository Actions page for results. Account-level GitHub billing restrictions can prevent hosted jobs from starting.
+CI runs on Windows, macOS and Linux with Python 3.13. An Ubuntu 24.04 job checks the minimum supported version, Python 3.9. Tests cover price-cache expiration, failure cooldown, file locking, config cleanup, bounded output, process-tree cleanup, and installation in paths containing spaces.
