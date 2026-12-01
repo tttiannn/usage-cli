@@ -406,13 +406,16 @@ def pricing_config(prices):
 
 
 def main():
+    periods = {'today': 1, 'week': 7, 'month': 30, 'all': None}
+    source_shortcuts = {'O': 'codex', 'A': 'claude', 'G': 'antigravity'}
     parser = argparse.ArgumentParser(description='Readable token usage, with complete numbers.',
         epilog='week = last 7 days; month = last 30 days; both include today. Reasoning is part of output, not added again.')
-    parser.add_argument('period', nargs='?', default='today', choices=['today', 'week', 'month', 'all'])
+    parser.add_argument('selection', nargs='*', metavar='PERIOD_OR_SOURCE',
+                        help='Period: today, week, month, all. Source: O (Codex), A (Claude Code), G (Antigravity). Use up to one of each.')
     parser.add_argument('--days', '-days', '-d', type=int, help='Custom number of days, including today')
     parser.add_argument('--since', type=dt.date.fromisoformat, help='Start date: YYYY-MM-DD')
     parser.add_argument('--until', type=dt.date.fromisoformat, help='End date: YYYY-MM-DD')
-    parser.add_argument('--source', default='codex', choices=['codex', 'claude', 'antigravity', 'all'], help='Default: codex')
+    parser.add_argument('--source', choices=[*source_shortcuts.values(), 'all'], help='Default: codex')
     parser.add_argument('--daily', action='store_true', help='Include a compact summary for each day')
     parser.add_argument('--models', action='store_true', help='Include token totals per model')
     parser.add_argument('--details', '-v', action='store_true', help='Show daily and model details, including input, output, reasoning and cache')
@@ -420,14 +423,27 @@ def main():
     network.add_argument('--online', '--fresh', action='store_true', help='Force a pricing refresh now')
     network.add_argument('--offline', action='store_true', help='Skip automatic pricing refresh')
     parser.add_argument('--json', action='store_true', help='Return original ccusage JSON')
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args()
+    period = None
+    for selection in args.selection:
+        if selection in periods:
+            if period is not None:
+                parser.error('Choose only one period')
+            period = selection
+        elif selection.upper() in source_shortcuts:
+            if args.source is not None:
+                parser.error('Choose one source using a shortcut or --source')
+            args.source = source_shortcuts[selection.upper()]
+        else:
+            parser.error(f'Unknown period or source shortcut: {selection!r}')
+    args.source = args.source or 'codex'
     if args.days is not None and args.days < 1:
         parser.error('--days must be at least 1')
     if args.days is not None and (args.since or args.until):
         parser.error('--days cannot be combined with --since/--until')
     today = dt.date.today()
     end = args.until or today
-    days = args.days if args.days is not None else {'today': 1, 'week': 7, 'month': 30, 'all': None}[args.period]
+    days = args.days if args.days is not None else periods[period or 'today']
     try:
         start = args.since or (end - dt.timedelta(days=days - 1) if days else None)
     except OverflowError:

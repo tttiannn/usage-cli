@@ -90,8 +90,13 @@ Check for name conflicts with `type -a usage` on macOS/Linux or `Get-Command usa
 
 ## Examples
 
+Use `O` for Codex, `A` for Claude Code, or `G` for Antigravity. Lowercase also works, and the shortcut can go before or after a period.
+
 ```sh
 usage                         # Today, Codex by default
+usage O                       # Codex today
+usage A                       # Claude Code today
+usage G week -v               # Antigravity for the last 7 days, with details
 usage week                    # Last 7 days including today
 usage month                   # Last 30 days including today
 usage --days 3                # Last 3 days; -days 3 and -d 3 also work
