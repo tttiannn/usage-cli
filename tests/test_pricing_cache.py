@@ -76,5 +76,35 @@ class CacheTests(unittest.TestCase):
         prices = api['catalog_prices']('litellm', {'bad': {'input_cost_per_token': -1, 'output_cost_per_token': 2}})
         self.assertEqual(prices, {})
 
+    def test_merge_preserves_matching_cache_rates_and_explicit_zero(self):
+        base = {'inputCostPerToken': .000003, 'outputCostPerToken': .000015}
+        cached = dict(base, cacheReadInputTokenCost=.00000015, cacheCreationInputTokenCost=.00000375)
+        prices = api['merge_catalog_prices']({
+            'models.dev': {'prices': {name: cached for name in ('same', 'zero', 'different')}},
+            'litellm': {'prices': {
+                'same': base,
+                'zero': dict(base, cacheReadInputTokenCost=0),
+                'different': dict(base, outputCostPerToken=.000020),
+            }},
+        })
+        self.assertEqual(prices['same'], cached)
+        self.assertEqual(prices['zero'], dict(cached, cacheReadInputTokenCost=0))
+        self.assertNotIn('cacheReadInputTokenCost', prices['different'])
+
+
+class AntigravityReportTests(unittest.TestCase):
+    def test_reasoning_stays_separate_from_visible_output(self):
+        visible = dict(inputTokens=8, outputTokens=3, cacheReadTokens=20, cacheCreationTokens=0)
+        first = dict(visible, totalTokens=36, modelBreakdowns=[dict(visible)])
+        second = dict(visible, totalTokens=38, modelBreakdowns=[dict(outputTokens=1), dict(outputTokens=2)])
+        totals = dict(inputTokens=16, outputTokens=6, cacheReadTokens=40, cacheCreationTokens=0, totalTokens=74)
+        api['show_antigravity_reasoning'](totals, [first, second])
+        self.assertEqual(totals['reasoningOutputTokens'], 12)
+        self.assertEqual(totals['outputTokens'], 6)
+        self.assertEqual(first['modelBreakdowns'][0]['totalTokens'], 36)
+        self.assertEqual(first['modelBreakdowns'][0]['reasoningOutputTokens'], 5)
+        self.assertEqual(second['reasoningOutputTokens'], 7)
+        self.assertTrue(all('reasoningOutputTokens' not in model for model in second['modelBreakdowns']))
+
 if __name__ == '__main__':
     unittest.main()

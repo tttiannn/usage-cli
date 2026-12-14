@@ -243,6 +243,7 @@ PRICE_URLS = {
     'litellm': 'https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json',
     'models.dev': 'https://models.dev/api.json',
 }
+TOKEN_KEYS = ('inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheCreationTokens')
 
 
 def valid_rate(value):
@@ -286,6 +287,25 @@ def catalog_prices(source, data):
                         prices.setdefault(name, item)
     # Keep ccusage's timestamp-dependent DeepSeek v4 schedules intact.
     return {name: item for name, item in prices.items() if 'deepseek-v4' not in name.lower()}
+
+
+def merge_catalog_prices(sources):
+    prices = {}
+    for source in ('models.dev', 'litellm'):
+        for model, rates in sources.get(source, {}).get('prices', {}).items():
+            if not isinstance(rates, dict) or not all(valid_rate(rate) for rate in rates.values()):
+                continue
+            previous = prices.get(model, {})
+            merged = dict(rates)
+            # Keep LiteLLM's prices when given. Fill missing cache rates only for
+            # the same catalog key when both sources agree on the base rates.
+            if all(key in previous and previous[key] == rates.get(key)
+                   for key in ('inputCostPerToken', 'outputCostPerToken')):
+                for key in ('cacheReadInputTokenCost', 'cacheCreationInputTokenCost'):
+                    if key in previous:
+                        merged.setdefault(key, previous[key])
+            prices[model] = merged
+    return prices
 
 
 def cached_pricing(force=False, offline=False, cache_dir=None):
@@ -361,12 +381,7 @@ def cached_pricing(force=False, offline=False, cache_dir=None):
                     finally:
                         if os.path.exists(temporary):
                             os.unlink(temporary)
-    prices = {}
-    for name in ('models.dev', 'litellm'):
-        for model, item in sources.get(name, {}).get('prices', {}).items():
-            # Revalidate persisted data before handing it to ccusage.
-            if isinstance(item, dict) and all(valid_rate(v) for v in item.values()):
-                prices[model] = item
+    prices = merge_catalog_prices(sources)
     dates = [entry['updated_at'] for entry in sources.values() if entry.get('updated_at')]
     status = 'cached' if prices else 'built-in'
     if dates:
@@ -405,11 +420,30 @@ def pricing_config(prices):
         yield str(path)
 
 
+def show_antigravity_reasoning(totals, rows):
+    """Recover the separate reasoning bucket for formatted Antigravity reports."""
+    for row in [totals, *rows]:
+        # ccusage's Antigravity adapter totals uncached input, cache reads and
+        # writes, visible output, and reasoning. Its breakdown omits the last bucket.
+        if 'reasoningOutputTokens' not in row and all(key in row for key in (*TOKEN_KEYS, 'totalTokens')):
+            reasoning = row['totalTokens'] - sum(row[key] for key in TOKEN_KEYS)
+            if reasoning > 0:
+                row['reasoningOutputTokens'] = reasoning
+        # A daily remainder can be assigned only when one model covers the day.
+        breakdown = row.get('modelBreakdowns', [])
+        if len(breakdown) == 1 and 'reasoningOutputTokens' in row:
+            model = breakdown[0]
+            if all(key in model and model[key] == row.get(key) for key in TOKEN_KEYS):
+                model.setdefault('reasoningOutputTokens', row['reasoningOutputTokens'])
+                if 'totalTokens' in row:
+                    model.setdefault('totalTokens', row['totalTokens'])
+
+
 def main():
     periods = {'today': 1, 'week': 7, 'month': 30, 'all': None}
     source_shortcuts = {'O': 'codex', 'A': 'claude', 'G': 'antigravity'}
     parser = argparse.ArgumentParser(description='Readable token usage, with complete numbers.',
-        epilog='week = last 7 days; month = last 30 days; both include today. Reasoning is part of output, not added again.')
+        epilog='week = last 7 days; month = last 30 days; both include today.')
     parser.add_argument('selection', nargs='*', metavar='PERIOD_OR_SOURCE',
                         help='Period: today, week, month, all. Source: O (Codex), A (Claude Code), G (Antigravity). Use up to one of each.')
     parser.add_argument('--days', '-days', '-d', type=int, help='Custom number of days, including today')
@@ -496,6 +530,11 @@ def main():
         return
     totals = data.get('totals', data.get('summary', {}))
     rows = data.get('daily', data.get('data', []))
+    antigravity = args.source == 'antigravity'
+    if antigravity:
+        show_antigravity_reasoning(totals, rows)
+    output_label = 'Visible output' if antigravity else 'Output'
+    reasoning_label = 'Reasoning' if antigravity else '  incl. reasoning'
     color = sys.stdout.isatty() and 'NO_COLOR' not in os.environ
     def heading(text):
         print(('\033[1;36m' + text + '\033[0m') if color else text)
@@ -506,15 +545,14 @@ def main():
     def cost(row):
         value = row.get('totalCost', row.get('costUSD', row.get('totalCostUSD', row.get('cost'))))
         return f'${value:,.4f}' if value is not None else 'N/A'
-    token_keys = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheCreationTokens']
     def model_entries(row):
         entries = row.get('models', {})
         if isinstance(entries, dict) and entries:
             return entries
         return {item['modelName']: item for item in row.get('modelBreakdowns', [])}
     def detail(row):
-        for label, key in [('Input', 'inputTokens'), ('Output', 'outputTokens'),
-                           ('  incl. reasoning', 'reasoningOutputTokens'),
+        for label, key in [('Input', 'inputTokens'), (output_label, 'outputTokens'),
+                           (reasoning_label, 'reasoningOutputTokens'),
                            ('Cache read', 'cacheReadTokens'), ('Cache create', 'cacheCreationTokens')]:
             if key in row:
                 print(f'    {label:<19} {number(row[key])}')
@@ -527,9 +565,9 @@ def main():
         print('  No usage recorded for this period.\n')
         return
     metric('Input', number(totals.get('inputTokens', totals.get('totalInputTokens'))))
-    metric('Output', number(totals.get('outputTokens', totals.get('totalOutputTokens'))))
+    metric(output_label, number(totals.get('outputTokens', totals.get('totalOutputTokens'))))
     if 'reasoningOutputTokens' in totals:
-        metric('  incl. reasoning', number(totals['reasoningOutputTokens']))
+        metric(reasoning_label, number(totals['reasoningOutputTokens']))
     metric('Cache read', number(totals.get('cacheReadTokens', totals.get('totalCacheReadTokens'))))
     metric('Cache create', number(totals.get('cacheCreationTokens', totals.get('totalCacheCreationTokens'))))
     print()
@@ -556,8 +594,13 @@ def main():
         models = defaultdict(lambda: defaultdict(int))
         for row in rows:
             for name, item in model_entries(row).items():
-                models[name]['tokens'] += item.get('totalTokens', sum(item.get(k, 0) for k in token_keys))
-                for key in token_keys + ['reasoningOutputTokens']:
+                tokens = sum(item.get(key, 0) for key in TOKEN_KEYS)
+                if antigravity:
+                    tokens += item.get('reasoningOutputTokens', 0)
+                    if row.get('reasoningOutputTokens') and 'totalTokens' not in item and 'reasoningOutputTokens' not in item:
+                        models[name]['incompleteTokens'] = True
+                models[name]['tokens'] += item.get('totalTokens', tokens)
+                for key in (*TOKEN_KEYS, 'reasoningOutputTokens'):
                     if key in item:
                         models[name][key] += item[key]
                 value = item.get('cost', item.get('costUSD'))
@@ -566,9 +609,12 @@ def main():
                 else:
                     models[name]['incompleteCost'] = True
         for name, item in sorted(models.items(), key=lambda pair: pair[1]['tokens'], reverse=True):
-            print(f'  {name}\n    Tokens {number(item["tokens"])}')
+            label = 'Reported tokens' if item.get('incompleteTokens') else 'Tokens'
+            print(f'  {name}\n    {label} {number(item["tokens"])}')
             if args.details:
                 detail(item)
+                if item.get('incompleteTokens'):
+                    print('    Some reasoning tokens are available only in daily totals.')
                 print('    Estimated cost: ' + ('N/A' if item.get('incompleteCost') else cost(item)))
                 print()
         print()

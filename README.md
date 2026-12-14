@@ -113,7 +113,7 @@ usage --json                  # ccusage report JSON instead of formatted output
 usage --help
 ```
 
-`--details` and `-v` are equivalent. Reasoning is a subset of output tokens, not an extra amount to add to the total. A model's cost is shown as `N/A` when pricing is missing or the two ccusage report snapshots do not match. Rerun if active usage changed between reads.
+`--details` and `-v` are equivalent. Codex output already includes reasoning. Focused Antigravity reports display visible output and reasoning separately, and ccusage prices both at the output rate. When multiple Antigravity models share a day and ccusage supplies reasoning only through the daily total, that reasoning remains unassigned to individual models. A model's cost is shown as `N/A` when pricing is missing or the two Codex report snapshots do not match. Rerun if active usage changed between reads.
 
 Antigravity reports use ccusage's local conversation database reader. `--source all` also includes Antigravity when ccusage finds its logs. If your data is in a custom location, set `ANTIGRAVITY_DATA_DIR` to the data root or its `conversations` directory. See the [ccusage Antigravity guide](https://ccusage.com/guide/antigravity/) for default locations and troubleshooting.
 
@@ -131,7 +131,7 @@ Sources:
 
 Downloads use HTTPS and compression. Automatic downloads have a three-second timeout per URL; forced downloads have a fifteen-second timeout per URL. Failed routes may be followed by a fallback route. CDN data may lag the upstream repository. These are community-maintained catalogs, not a live billing API from your model provider.
 
-Cached rates are passed through ccusage's pricing configuration; ccusage computes the cost. Explicit user overrides in the discovered ccusage config retain priority. Timestamp-dependent DeepSeek v4 entries are excluded from downloaded overrides to preserve ccusage's built-in schedule. Costs are estimates, and downloaded rates are not a complete historical pricing archive.
+Cached rates are passed through ccusage's pricing configuration. ccusage prices ordinary input, cache reads, cache writes, and output separately. When LiteLLM omits a cache rate, `usage` fills it from models.dev only if the model key and base input and output rates match. Explicit user overrides in the discovered ccusage config retain priority. Timestamp-dependent DeepSeek v4 entries are excluded from downloaded overrides to preserve ccusage's built-in schedule. Costs are estimates, and downloaded rates are not a complete historical pricing archive.
 
 Cache files are stored under `~/.cache/usage/`. A file lock prevents simultaneous refreshes; cache writes are atomic. A temporary merged ccusage configuration is removed when the report finishes.
 
